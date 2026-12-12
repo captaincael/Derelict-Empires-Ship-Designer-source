@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:">
+<title>Derelict Empires Ship Designer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body spellcheck="false">
+<div id="app">
+  <div id="top">
+    <div class="brand"><span class="sigil">◈</span> SHIP <b>DESIGNER</b></div>
+    <button data-act="new" title="New project">New</button>
+    <button data-act="open" title="Open a .deships (Ctrl+O)">Open</button>
+    <button data-act="save" title="Save (Ctrl+S)">Save</button>
+    <button data-act="saveas">Save as</button>
+    <button data-act="reload" title="Read the project again from its file, bringing in changes other tools made (Ctrl+R). Changes on disk also come in by themselves.">Reload</button>
+    <span class="gap"></span>
+    <button class="icon" data-act="undo" title="Undo (Ctrl+Z)">↶</button>
+    <button class="icon" data-act="redo" title="Redo (Ctrl+Y)">↷</button>
+    <span class="sep"></span>
+    <span id="docname"></span>
+    <button data-act="import" title="Make a project from the ships, weapons and projectiles in the Hyperborea project">Import from game</button>
+    <button class="primary" data-act="export" title="Write the data assets into the Hyperborea project (Ctrl+E)">Export to game</button>
+    <button class="icon" data-act="help" title="Help and shortcuts">?</button>
+  </div>
+  <div id="main">
+    <nav id="side"></nav>
+    <div id="list"></div>
+    <div id="editor"></div>
+    <div id="view">
+      <div id="vhost"></div>
+      <div id="vtools"></div>
+      <div id="vmsg" class="hidden"></div>
+    </div>
+  </div>
+  <div id="status"></div>
+</div>
+<div id="modalBack" class="hidden"><div id="modal"></div></div>
+<div id="toast" class="hidden"></div>
+<script src="js/schema.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+<script type="module" src="js/viewer.js"></script>
+</body>
+</html>

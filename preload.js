@@ -1,0 +1,21 @@
+const { contextBridge, ipcRenderer } = require("electron");
+contextBridge.exposeInMainWorld("native", {
+  argFile: () => ipcRenderer.invoke("argFile"),
+  readDoc: (p) => ipcRenderer.invoke("readDoc", p),
+  watch: (o) => ipcRenderer.send("watch", o),
+  onDocChanged: (fn) => ipcRenderer.on("docChanged", (_e, d) => fn(d)),
+  onModelChanged: (fn) => ipcRenderer.on("modelChanged", (_e, d) => fn(d)),
+  onOpenArg: (fn) => ipcRenderer.on("openArg", (_e, d) => fn(d)),
+  saveFile: (o) => ipcRenderer.invoke("saveFile", o),
+  writeBackup: (p, data) => ipcRenderer.invoke("writeBackup", p, data),
+  openFile: (o) => ipcRenderer.invoke("openFile", o),
+  pickModel: () => ipcRenderer.invoke("pickModel"),
+  readModel: (p) => ipcRenderer.invoke("readModel", p),
+  setDirty: (d) => ipcRenderer.send("setDirty", d),
+  setTitle: (t) => ipcRenderer.send("setTitle", t),
+  hbGuess: () => ipcRenderer.invoke("hbGuess"),
+  hbPick: () => ipcRenderer.invoke("hbPick"),
+  hbScan: (dir, opts) => ipcRenderer.invoke("hbScan", dir, opts),
+  hbExport: (o) => ipcRenderer.invoke("hbExport", o),
+  showItem: (p) => ipcRenderer.send("showItem", p),
+});

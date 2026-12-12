@@ -1,0 +1,20 @@
+{
+  "name": "derelict-empires-ship-designer",
+  "productName": "Derelict Empires Ship Designer",
+  "version": "0.1.0",
+  "description": "Ship and weapon designer for Derelict Empires: hulls, stats, weapon sockets, weapons and projectiles; exports DE::ShipClass / DE::WeaponClass / DE::ProjectileClass data assets into a Hyperborea project",
+  "main": "main.js",
+  "author": "captaincael",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "vendor": "node scripts/vendor-three.js",
+    "test": "node test/model.js && node test/export.js",
+    "build-win": "node scripts/vendor-three.js && electron-packager . \"Derelict Empires Ship Designer\" --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite --ignore=^/dist --ignore=^/test --ignore=^/node_modules --ignore=^/scripts"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.1",
+    "three": "^0.171.0"
+  }
+}
