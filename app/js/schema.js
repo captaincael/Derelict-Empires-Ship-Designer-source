@@ -31,7 +31,7 @@
 
   // ---- DE::ShipClass ----
   const SHIP = [
-    // Ship_Stats (DEData::Ship_Stats), in C++ order
+    // Ship_Stats (DE::ShipStats, Ships/ShipStats.h), in C++ order
     f(S + "HullId", "Hull id", "int", "hidden", 0, { runtime: true }),
     f(S + "Hull_Model", "Hull model", "string", "Identity", ""),
     f(S + "Ship_Name", "Ship name", "string", "Identity", "", { help: "Display name; empty uses the class name" }),
