@@ -156,4 +156,25 @@ ok(Object.keys(re.budgets.Small_Ship).join(",") === "maxHardpoints,maxHardpoints
   ok(!byName(r.P, "Alpha") && byName(r.P, "Bravo"), "merge: deleted on disk goes, unless changed here");
   void a; void b; void c;
 }
+// Uniform scale: everything placed grows by the factor, back again exactly; the model file's mismatch is warned about.
+{
+  const Q = M.newProject(), s = M.newItem(Q, "ship", "Scaled"), d = s.data;
+  d.Sockets = [{ Name: "EngineSocket", Location: { X: -100, Y: 5, Z: 2.5 }, Rotation: { Pitch: 10, Yaw: 0, Roll: 0 } }];
+  d.MeshBoundsExtent = { X: 660, Y: 150, Z: 120 };
+  s.editor.model = { path: "a.glb", scale: 100, rot: [0, 90, 0], offset: [10, 0, 0] };
+  const before = JSON.stringify(s);
+  M.scaleShip(s, 10);
+  ok(d.Sockets[0].Location.X === -1000 && d.Sockets[0].Location.Z === 25 && d.Sockets[0].Rotation.Pitch === 10, "scale: sockets move out, rotations stay");
+  ok(d.MeshBoundsExtent.X === 6600 && d.MovementCollisionExtent.X === 500 && d.EngineMeshScale.X === 10, "scale: bounds, collision box and engine mesh");
+  ok(s.editor.model.scale === 1000 && s.editor.model.offset[0] === 100 && s.editor.model.scaled === 10, "scale: the model as shown");
+  ok(M.validate(Q).some((p) => p.item === s && /its model file isn't/.test(p.msg)), "scale: warns that the file is still its old size");
+  M.scaleShip(s, 0.1);
+  ok(JSON.stringify(s) === before, "scale: x10 then x0.1 gives the ship back");
+}
+// The shared units file is the same one the Hull Blockout has.
+{
+  const fs2 = require("fs"), p2 = require("path"), read = (f) => fs2.readFileSync(f, "utf8").replace(/\r/g, "");
+  const other = p2.join(__dirname, "../../Derelict-Empires-Hull-Blockout-0.2-source/app/js/scale.js");
+  if (fs2.existsSync(other)) ok(read(other) === read(p2.join(__dirname, "../app/js/scale.js")), "scale.js matches the Hull Blockout's");
+}
 console.log(`model.js: ${n} checks passed`);

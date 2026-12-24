@@ -367,6 +367,24 @@
     return P;
   }
 
+  // ---------------------------------------------------------------- uniform scale
+  // A ship f times bigger in every direction: its source model (as shown), sockets, collision box, mesh bounds and
+  // engine mesh. The model file isn't touched and the game shows a file at the file's own size, so editor.model.scaled
+  // keeps the factor and validate warns until the file matches.
+  function scaleShip(it, f) {
+    if (!(f > 0) || !Number.isFinite(f)) throw new Error("A scale must be above zero.");
+    const d = it.data, by = (v) => { if (v) for (const c of ["X", "Y", "Z"]) if (typeof v[c] === "number") v[c] = tidy(v[c] * f); };
+    for (const s of d.Sockets || []) by(s.Location);
+    for (const k of ["MovementCollisionCenter", "MovementCollisionExtent", "MeshBoundsOrigin", "MeshBoundsExtent", "EngineMeshScale"]) by(d[k]);
+    const x = it.editor.model;
+    if (x) {
+      x.scale = +(n(x.scale) * f).toPrecision(9); x.offset = (x.offset || [0, 0, 0]).map((v) => tidy(n(v) * f));
+      const all = +((x.scaled || 1) * f).toPrecision(9);
+      if (Math.abs(all - 1) < 1e-6) delete x.scaled; else x.scaled = all;
+    }
+    return it;
+  }
+
   // ---------------------------------------------------------------- models (viewer)
   // How a source model maps into game space: Unreal-exported FBX is already in game units with Z up as the FBX
   // loader reads it (Y-up in three.js, which the viewer turns back); glTF is metres, Y up.
@@ -509,6 +527,8 @@
       if (n(st.Minimum_Crew) > n(st.Maximum_Crew)) add("error", s, "Ship_Stats.Minimum_Crew", `Crew min (${st.Minimum_Crew}) is above the crew max (${st.Maximum_Crew}).`);
       checkMesh(s, "Mesh", "Hull mesh", true);
       checkMesh(s, "EngineMesh", "Engine mesh", false);
+      const sx = s.editor && s.editor.model && s.editor.model.scaled;
+      if (sx) add("warn", s, "Mesh", `Scaled × ${+sx.toPrecision(4)} here, but its model file isn't: the game shows the file at its own size. Scale it in Blender by the same factor and choose it again.`);
       if (d.AIClass && scan && !(scan.ai || []).some((a) => a.toLowerCase() === String(d.AIClass).toLowerCase())) add("warn", s, "AIClass", `AI class ${d.AIClass} isn't in the project: the ship uses the default AI.`);
       const ext = d.MovementCollisionExtent || {};
       if (["X", "Y", "Z"].some((c) => !(n(ext[c]) > 0))) add("error", s, "MovementCollisionExtent", "The collision box needs a size above 0 on every axis.");
@@ -588,7 +608,7 @@
     FORMAT, KINDS, LIST, get, set, clone, fieldsOf, field, applies, newData, ensureKindFields,
     parseHbdata, parseJsonTracked, stringify, formatHbdata, bodyOf, numText, HEADER,
     newProject, items, allItems, byId, byFile, stemOf, safeStem, fileFor, uniqueName, newItem, duplicate, rename, remove, usedBy,
-    load, save, fromGame, merge3, defaultModelXform, migrateShipData,
+    load, save, scaleShip, fromGame, merge3, defaultModelXform, migrateShipData,
     weaponDerived, shipDerived, shotDamage, validate, BUDGETS, BUILTIN_MESHES, fmt, Axes, tidy, newId,
   };
   root.Model = Model;

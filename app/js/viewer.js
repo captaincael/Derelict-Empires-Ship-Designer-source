@@ -12,7 +12,7 @@ import { GLTFLoader } from "../vendor/three/examples/jsm/loaders/GLTFLoader.js";
 import { FBXLoader } from "../vendor/three/examples/jsm/loaders/FBXLoader.js";
 import { OBJLoader } from "../vendor/three/examples/jsm/loaders/OBJLoader.js";
 
-const { Axes } = window.Model;
+const { Axes } = window.Model, U = window.Scale;
 const v3 = (g) => new THREE.Vector3(...Axes.toThree(g || {}));
 const COLORS = { socket: 0x5aa2ff, sel: 0xffd166, engine: 0xe58a3a, collision: 0xe5605f, bounds: 0x4fc3c9, model: 0x8d99a6 };
 
@@ -157,9 +157,35 @@ export class Viewer {
       this.engineBox.quaternion.copy(quatFromRotator(es.Rotation));
     }
     this.select(st.selected || null);
+    this.showDims();
     await this.setModel(st.model);
     if (this.state === st) this.setSockets(st.sockets || []); // marker size follows the loaded model
+    if (this.state === st) this.showDims();
     await this.setTurrets(st.turrets || []);
+  }
+  // Length, beam and height beside the model (without one, beside the recorded mesh bounds), and the reference ship's box.
+  showDims() {
+    if (!this.dimGroup) { this.dimGroup = new THREE.Group(); this.scene.add(this.dimGroup); }
+    for (const o of [...this.dimGroup.children]) { this.dimGroup.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    for (const l of this.dimLabels || []) l.el.remove();
+    this.dimLabels = []; this.compareBounds = null;
+    const st = this.state, b = this.modelBounds() || (st.bounds && { origin: st.bounds.origin, extent: st.bounds.extent });
+    if (!b) return;
+    const c = ["X", "Y", "Z"], min = c.map((k) => b.origin[k] - Math.abs(b.extent[k])), max = c.map((k) => b.origin[k] + Math.abs(b.extent[k]));
+    const T = (p) => v3({ X: p[0], Y: p[1], Z: p[2] });
+    const lines = (segs, color) => this.dimGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs.flat().map(T)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 })));
+    const label = (text, p, cls, seg) => { const el = document.createElement("div"); el.className = "vlabel " + cls; el.textContent = text; this.labels.appendChild(el); this.dimLabels.push({ el, p: T(p), seg: seg && seg.map(T) }); };
+    if (st.dims) {
+      const d = U.dimensions(min, max, -1);
+      lines(d.lines.flatMap((l) => [[l.a, l.b], ...l.ticks]), 0xe8edf3);
+      for (const l of d.lines) label(l.text, l.a.map((v, i) => (v + l.b[i]) / 2), "dim", [l.a, l.b]);
+    }
+    const x = st.compare && U.compareBox(st.compare, min, max, -1);
+    if (x) {
+      lines(U.boxEdges(x.min, x.max), 0xc79bff);
+      label(x.text, [(x.min[0] + x.max[0]) / 2, (x.min[1] + x.max[1]) / 2, x.max[2]], "dim cmp");
+      this.compareBounds = new THREE.Box3().setFromPoints([T(x.min), T(x.max)]);
+    }
   }
   setBox(k, b, show) {
     const box = this.boxes[k];
@@ -192,6 +218,7 @@ export class Viewer {
       this.modelHolder.matrixAutoUpdate = false;
       this.modelHolder.matrix.copy(modelMatrix(x));
       this.modelHolder.updateMatrixWorld(true);
+      this.showDims(); // before framing: the reference ship's box is framed too
       if (pathChanged && !this.keepFrame) this.frame();
       this.keepFrame = false;
       this.cb.onModel && this.cb.onModel({ ok: true, bounds: this.modelBounds() });
@@ -287,6 +314,12 @@ export class Viewer {
   }
   placeLabels() {
     const w = this.renderer.domElement.clientWidth, h = this.renderer.domElement.clientHeight, v = new THREE.Vector3();
+    for (const l of this.dimLabels || []) {
+      const px = (q) => { v.copy(q).project(this.camera); return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h, v.z]; };
+      const at = px(l.p), ends = l.seg && l.seg.map(px), on = at[2] < 1 && (!ends || Math.hypot(ends[0][0] - ends[1][0], ends[0][1] - ends[1][1]) > 14);
+      l.el.style.display = on ? "" : "none";
+      if (on) l.el.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -50%)`;
+    }
     for (const m of this.markers.values()) {
       m.getWorldPosition(v); v.project(this.camera);
       const lab = m.userData.label;
@@ -342,9 +375,10 @@ export class Viewer {
       const bb = this.state.bounds; if (!bb) return;
       b = new THREE.Box3().setFromCenterAndSize(v3(bb.origin), new THREE.Vector3(...Axes.toThree(bb.extent).map((q) => Math.abs(q) * 2)));
     }
+    if (this.compareBounds) b.union(this.compareBounds);
     const c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2 || 300;
     const dir = new THREE.Vector3(-0.8, 0.55, -0.9).normalize();
-    this.camera.position.copy(c).addScaledVector(dir, r * 2.6);
+    this.camera.position.copy(c).addScaledVector(dir, (r * 2.8) / Math.min(1, this.camera.aspect)) // (a narrow view stands further back);
     this.orbit.target.copy(c); this.camera.near = Math.max(r / 200, 0.5); this.camera.far = r * 200; this.camera.updateProjectionMatrix();
     this.grid.scale.setScalar(Math.max(r / 1500, 0.1));
     this.axes.scale.setScalar(Math.max(r / 600, 0.2));

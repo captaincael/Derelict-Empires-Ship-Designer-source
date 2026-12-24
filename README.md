@@ -37,7 +37,7 @@ points the Hyperborea editor at (it opens `.deships` files).
     weapon). *Place on model* then click the hull drops a socket on its surface; select a socket to move (W) or
     rotate (E) it with the gizmo, or type values. Weapons that won't fit a hardpoint are marked ✕. The default
     weapon's turret model shows on its socket.
-  - *Model*: the source model and how it maps into game space (scale to cm, rotation about game axes, offset,
+  - *Model*: the source model and how it maps into game space (the file's unit in metres, rotation about game axes, offset,
     mirror), *Auto-orient to mesh bounds*, *Recompute mesh bounds*, *Fit collision box to model*, and the mesh,
     engine mesh, engine socket, collision box and mesh bounds fields (drawn as outlines in the viewer).
   - *Advanced*: the pawn's flight tuning (`Pawn`) and reverse engineering.
@@ -61,7 +61,14 @@ points the Hyperborea editor at (it opens `.deships` files).
 - Ctrl+Z / Ctrl+Y undo and redo; Ctrl+S save; Ctrl+O open; Ctrl+E export. The session is restored on launch, and
   an open project is backed up to `<name>.deships.bak` every 30 s while it has unsaved changes.
 
-Units and axes are the game's (Unreal's): cm, seconds, degrees; X forward, Y right, Z up. The viewer maps game
+Everything shown or typed is in **metres** (m/s, m/s²), seconds and degrees, as in the Hull Blockout; the `.deships` and
+the game's files keep Unreal's cm (`unit` on a field in `schema.js`; `app/js/scale.js`, the same file in both tools).
+Length × beam × height is in the header and drawn beside the ship (*Dimensions*); *Compare* puts a Star Citizen ship's
+box next to it. **Scale…** makes a ship bigger or smaller, the same in every direction: its model as shown, sockets,
+collision box, mesh bounds and engine mesh. The game shows a model file at the file's own size, so scale the file too (a
+warning stays until you choose it again); a ship from the Hull Blockout is scaled there and exported again.
+
+Axes are the game's (Unreal's): X forward, Y right, Z up. The viewer maps game
 (X, Y, Z) to three.js (X, Z, Y), so a socket placed in the viewer lands at the same spot in game.
 
 ## Export to game
@@ -91,6 +98,7 @@ by the editor: after an export that copied a model, import it in the editor. Res
 | `hyperborea.js` | Project side: find the project, scan ship data, meshes and source models, export, copy models |
 | `preload.js` | Safe bridge (`window.native`) between the page and the main process |
 | `app/js/schema.js` | Every field of the three asset types: type, group, default, range, enum, kind |
+| `app/js/scale.js` | cm to metres, the dimension lines, the Star Citizen sizes. The same file in both tools: change both |
 | `app/js/model.js` | Project model, `.hbdata` read / write, derived stats, validation, axis conversion (no DOM) |
 | `app/js/viewer.js` | three.js viewer: models, sockets and gizmo, outlines, turrets, auto-orient |
 | `app/js/app.js` | Controller: views, schema-driven editors, sockets and hardpoints, warnings, undo, files |

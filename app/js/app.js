@@ -1,6 +1,7 @@
 // Ship Designer controller: views, lists, schema-driven editors, sockets and hardpoints, the viewer, warnings,
 // undo / redo, files, import and export.
 (function () {
+  const U = window.Scale; // lengths: the data is cm; everything shown or typed is metres
   const M = window.Model, S = window.Schema, native = window.native;
   const $ = (s, r = document) => r.querySelector(s);
   function h(tag, attrs, ...kids) {
@@ -26,7 +27,7 @@
   // ---------------------------------------------------------------- state
   let P = null, docPath = null, dirty = false, snap = "", undoStack = [], redoStack = [];
   let diskText = null; // the project file's text as this window last read or wrote it (the base for merging)
-  let view = "ship", scanData = null, problems = [], showOutlines = true, placing = false, gizmoMode = "translate", wire = false;
+  let view = "ship", scanData = null, problems = [], showOutlines = true, showDims = true, compare = "", placing = false, gizmoMode = "translate", wire = false;
   const sel = { ship: null, weapon: null, projectile: null }, tab = { ship: "stats", weapon: "stats", projectile: "stats" };
   let selSocket = null, filters = { text: "", hull: "", tag: "" }, modelInfo = null, viewer = null, pendingFlash = null;
 
@@ -230,7 +231,8 @@
   // ---------------------------------------------------------------- modal and toast
   function ask(title, html, buttons) {
     return new Promise((ok) => {
-      const m = $("#modal"); m.innerHTML = `<h3>${esc(title)}</h3><div>${html}</div>`;
+      const m = $("#modal"); m.innerHTML = `<h3>${esc(title)}</h3><div id="askBody">${typeof html === "string" ? html : ""}</div>`;
+      if (typeof html !== "string") $("#askBody").append(html); // (or a node, with its own inputs)
       const b = h("div", { class: "btns" });
       buttons.forEach((t, i) => b.append(h("button", { class: i === 0 ? "primary" : "", onclick: () => close(t) }, t)));
       m.append(b);
@@ -271,9 +273,9 @@
 
   function subtitle(it) {
     const d = it.data;
-    if (it.kind === "ship") return [short(M.get(d, "Ship_Stats.HullSize")), `${(d.WeaponHardpoints || []).length} hardpoints`, ...(d.Tags || [])].join(" · ");
+    if (it.kind === "ship") return [short(M.get(d, "Ship_Stats.HullSize")), `${(d.WeaponHardpoints || []).length} hardpoints`, `${U.text(2 * Math.abs((d.MeshBoundsExtent || {}).X || 0))} m`, ...(d.Tags || [])].join(" · ");
     if (it.kind === "weapon") { const w = M.weaponDerived(P, it); return [d.Kind, M.get(d, "WeaponStats.Weapon_Type"), short(M.get(d, "WeaponStats.Weapon_Size")), `${fmt(w.dps)} DPS`].join(" · "); }
-    return [d.Kind, `${fmt(M.get(d, "Projectile.ProjectileSpeed") || 0)} cm/s`].join(" · ");
+    return [d.Kind, `${fmt((M.get(d, "Projectile.ProjectileSpeed") || 0) / U.CM)} m/s`].join(" · ");
   }
   function renderList() {
     const L = $("#list");
@@ -345,6 +347,7 @@
     const tabProbs = (k) => ps.filter((p) => tabOf(it, p.field) === k);
     E.append(h("div", { class: "ehead" },
       h("div", { class: "title" }, h("input", { value: it.name, title: "Name (the file name in game)", onchange: (e) => edit(() => { const n = M.rename(P, it, e.target.value, disk()); if (n !== e.target.value) toast(`Named ${n}`); }) }), badge(ps)),
+      view === "ship" ? h("div", { class: "sizebar", title: "Length × beam × height, in metres" }, "Length × beam × height", h("b", { id: "shipSize" }, U.sizeText(shipSize(it))), h("button", { class: "mini", onclick: () => scaleShipDialog(it) }, "Scale…")) : null,
       h("div", { class: "file" }, it.file, it.exported ? " · in game" : " · new"),
       h("div", { class: "tabs" }, tabs.map(([k, label]) => h("button", { class: tab[view] === k ? "on" : "", onclick: () => { tab[view] = k; placing = false; render(); } }, label, badge(tabProbs(k)))))));
     const body = h("div", { class: "ebody" });
@@ -426,7 +429,12 @@
   }
   // Shows float32 noise (0.05000000074505806) as 0.05; the stored value only changes when the number is edited.
   const shown = (x) => (typeof x !== "number" || Number.isInteger(x) ? x : +x.toPrecision(7));
+  // f.unit (a length, speed or acceleration kept in cm): shown and typed in metres.
   function numInput(value, f, onset) {
+    if (f.unit) {
+      const k = U.CM, m = (x) => (typeof x === "number" ? x / k : x);
+      return numInput(m(value), Object.assign({}, f, { unit: null, def: m(f.def), min: m(f.min), max: m(f.max) }), (n) => onset(+(n * k).toPrecision(12)));
+    }
     const x = typeof value === "number" ? value : f.def;
     const bad = rangeMsg(f, x);
     return h("input", { type: "number", step: "any", value: x === undefined ? "" : String(shown(x)), class: bad ? "bad" : "", title: bad || (shown(x) !== x ? String(x) : ""),
@@ -452,7 +460,7 @@
       }
       case "vec3": {
         const o = v || f.def;
-        return h("div", { class: "vec" }, ["X", "Y", "Z"].map((c) => numInput(o[c], { type: "float" }, (n) => setField(it, f, Object.assign({}, o, { [c]: n })))));
+        return h("div", { class: "vec" }, ["X", "Y", "Z"].map((c) => numInput(o[c], { type: "float", unit: f.unit }, (n) => setField(it, f, Object.assign({}, o, { [c]: n })))));
       }
       case "tags": return tagsInput(it, f, v || []);
       case "asset": return assetInput(it, f, v || "", (x) => setField(it, f, x));
@@ -486,6 +494,31 @@
     return h("span", { class: "asset" }, h("input", { type: "text", value: v, list: listId, placeholder: "Name.mesh", onchange: (e) => onset(e.target.value.trim()) }),
       h("datalist", { id: listId }, (scanData ? scanData.meshes : []).map((m) => h("option", { value: m }))));
   }
+  // ---------------------------------------------------------------- size
+  // The model as shown when it's loaded (Unreal padded the bounds it recorded a few %), else the recorded mesh bounds.
+  const shipSize = (it) => { const b = it.editor.model && modelInfo && modelInfo.bounds, e = (b && b.extent) || it.data.MeshBoundsExtent || {}; return ["X", "Y", "Z"].map((c) => 2 * Math.abs(e[c] || 0)); };
+  // Uniform scale: any one of length, beam, height or the factor sets the rest. A ship from the Hull Blockout is scaled
+  // there: its hull, model file and sockets come from it, and the next export would undo a scale made here.
+  async function scaleShipDialog(it) {
+    if (it.editor.blockout) return ask(`Scale ${it.name} in the Hull Blockout`, `<p>This ship comes from the Hull Blockout (hull <b>${esc(it.editor.blockout.hull || "")}</b>): its model and sockets are written from there. Use <b>Scale…</b> there and export again; the collision box, engine mesh and any sockets you added here are scaled with it.</p>`, ["OK"]);
+    const D = shipSize(it), names = ["Length", "Beam", "Height"];
+    if (!(D[0] > 0)) return toast("Set the mesh bounds first (Model tab, Recompute mesh bounds).", true);
+    let f = 1;
+    const ins = names.map((nm, i) => h("input", { type: "number", min: "0", step: "any", id: "ss" + i, oninput: (e) => { f = D[i] > 0 ? (+e.target.value * U.CM) / D[i] : 0; ref.value = ""; show(e.target); } }));
+    const fac = h("input", { type: "number", min: "0", step: "any", id: "ssF", oninput: (e) => { f = +e.target.value; ref.value = ""; show(e.target); } });
+    const ref = h("select", { onchange: (e) => { if (e.target.value) { f = (+e.target.value * U.CM) / D[0]; show(); } } }, h("option", { value: "" }, "A Star Citizen ship…"), U.SHIPS.map((r) => h("option", { value: String(r.length) }, `${r.name} (${r.length} × ${r.beam} × ${r.height} m)`)));
+    const show = (skip) => { ins.forEach((el, i) => { if (el !== skip) el.value = String(+(D[i] * f / U.CM).toFixed(2)); }); if (fac !== skip) fac.value = String(+f.toPrecision(6)); };
+    show();
+    const row = (l, el) => h("div", { class: "f" }, h("label", null, l), el);
+    const body = h("div", null, h("p", { class: "muted" }, "Every direction by the same factor: type any one and the others follow."),
+      names.map((nm, i) => row(nm + " (m)", ins[i])), row("Factor (×)", fac), row("As long as", ref),
+      h("p", { class: "hint" }, "Scales the model as shown here, the sockets, collision box, mesh bounds and engine mesh. The model file itself isn't changed, and the game shows it at the file's own size: scale it by the same factor in Blender too."));
+    const r = await ask(`Scale ${it.name}`, body, ["Scale", "Cancel"]);
+    if (r !== "Scale" || !(f > 0) || !Number.isFinite(f) || Math.abs(f - 1) < 1e-9) return;
+    edit(() => M.scaleShip(it, f));
+    if (viewer) viewer.frame();
+    toast(`Scaled ${it.name} × ${+f.toPrecision(4)}.`);
+  }
   function applyFix(p) { edit(() => M.set(p.item.data, p.fix.set, p.fix.value, p.item.kind)); }
 
   // ---------------------------------------------------------------- derived
@@ -497,7 +530,7 @@
       drow("Firepower", `${fmt(d.dps)} DPS`, "Sum over the hardpoints' default weapons"),
       types ? h("div", { class: "note" }, types) : null,
       drow("Effective HP", `${fmt(d.ehp)}  (armor threshold ${fmt(d.armorThreshold)})`, "Hull + armor"),
-      drow("Thrust / mass", `${fmt(d.thrustToMass)} cm/s²`),
+      drow("Thrust / mass", `${fmt(d.thrustToMass / U.CM)} m/s²`),
       drow("Time to top speed", "≈ " + fmtT(d.topSpeedTime), "Throttle ramps up linearly; drag ignored"),
       drow("Capacitor", `−${fmt(d.capDrain)} / +${fmt(d.capRegen)} per s`, "Weapons' drain while all fire, against regen"),
       drow("Sustained fire", d.sustain === Infinity ? "indefinite" : fmtT(d.sustain), "Seconds until the capacitor is empty with every weapon firing"),
@@ -526,10 +559,10 @@
     const engine = it.kind === "ship" ? M.get(it.data, "Pawn.EngineSocketName") : null;
     const mounted = new Set((it.data.WeaponHardpoints || []).map((m) => String(m.SocketName).toLowerCase()));
     const sockErr = (s) => problems.some((p) => p.item === it && p.field === "Sockets" && p.level === "error" && p.msg.includes(s.Name));
-    const tbl = h("table", { class: "tbl" }, h("tr", null, ["Name", "X", "Y", "Z", "Pitch", "Yaw", "Roll", ""].map((t) => h("th", null, t))));
+    const tbl = h("table", { class: "tbl" }, h("tr", null, ["Name", "X (m)", "Y (m)", "Z (m)", "Pitch", "Yaw", "Roll", ""].map((t) => h("th", null, t))));
     socks.forEach((s, i) => {
       const upd = (fn) => edit(() => fn(s));
-      const num = (o, k) => h("td", { class: "n" }, numInput(s[o][k], { type: "float" }, (n) => upd((x) => (x[o][k] = n))));
+      const num = (o, k) => h("td", { class: "n" }, numInput(s[o][k], { type: "float", unit: o === "Location" ? "m" : null }, (n) => upd((x) => (x[o][k] = n))));
       tbl.append(h("tr", { class: (s.Name === selSocket ? "on" : "") + (sockErr(s) ? " err" : ""), onclick: (e) => { if (e.target.tagName !== "INPUT" && e.target.tagName !== "BUTTON") selectSocket(s.Name); } },
         h("td", { class: "nm" }, h("input", { value: s.Name, onfocus: () => selectSocket(s.Name, true), onchange: (e) => renameSocket(it, s, e.target.value.trim()) })),
         num("Location", "X"), num("Location", "Y"), num("Location", "Z"), num("Rotation", "Pitch"), num("Rotation", "Yaw"), num("Rotation", "Roll"),
@@ -542,7 +575,7 @@
         h("button", { class: "mini", onclick: () => addSocket(it, { X: 0, Y: 0, Z: 0 }) }, "+ Socket"))),
       tbl,
       socks.length ? h("div", { class: "hint" }, socks.map((s) => tags(s) ? `${s.Name}: ${tags(s)}` : null).filter(Boolean).join(" · ")) : null,
-      h("p", { class: "hint" }, "Game units (cm), relative to the ", it.kind === "ship" ? "hull: X forward, Y right, Z up." : "turret: X is the barrel's direction.", " Select a socket to move it with the gizmo (W move, E rotate), or type exact values."));
+      h("p", { class: "hint" }, "Metres, relative to the ", it.kind === "ship" ? "hull: X forward, Y right, Z up." : "turret: X is the barrel's direction.", " Select a socket to move it with the gizmo (W move, E rotate), or type exact values."));
   }
   function addSocket(it, loc) {
     const base = it.kind === "weapon" ? "Barrel" : "Hardpoint";
@@ -621,9 +654,9 @@
     const setX = (fn) => edit(() => { fn(it.editor.model); });
     const name = x.path.split(/[\\/]/).pop();
     box.append(h("div", { class: "row" }, h("code", { title: x.path }, name), h("button", { class: "mini", onclick: () => pickModel(it) }, "Change…"), h("button", { class: "mini danger", onclick: () => edit(() => (it.editor.model = null)) }, "Clear")));
-    box.append(h("div", { class: "f" }, h("label", { title: "Multiplies the file's units into cm: 100 for metres (glTF), 1 for cm" }, "Scale to cm"), numInput(x.scale, { type: "float", min: 0 }, (n) => setX((m) => (m.scale = n)))));
+    box.append(h("div", { class: "f" }, h("label", { title: "What one unit of the file is, in metres: 1 for a file in metres (glTF), 0.01 for one in cm" }, "File unit (m)"), numInput(x.scale, { type: "float", min: 0, unit: "m" }, (n) => setX((m) => (m.scale = n)))));
     box.append(h("div", { class: "f" }, h("label", { title: "Turns the model about game X, then Y, then Z" }, "Rotate X / Y / Z (°)"), h("div", { class: "vec" }, [0, 1, 2].map((i) => numInput(x.rot[i], { type: "float" }, (n) => setX((m) => (m.rot[i] = n)))))));
-    box.append(h("div", { class: "f" }, h("label", null, "Offset X / Y / Z (cm)"), h("div", { class: "vec" }, [0, 1, 2].map((i) => numInput((x.offset || [0, 0, 0])[i], { type: "float" }, (n) => setX((m) => { m.offset = m.offset || [0, 0, 0]; m.offset[i] = n; }))))));
+    box.append(h("div", { class: "f" }, h("label", null, "Offset X / Y / Z (m)"), h("div", { class: "vec" }, [0, 1, 2].map((i) => numInput((x.offset || [0, 0, 0])[i], { type: "float", unit: "m" }, (n) => setX((m) => { m.offset = m.offset || [0, 0, 0]; m.offset[i] = n; }))))));
     box.append(h("div", { class: "f" }, h("label", { title: "Flips left and right (some exporters mirror Y)" }, "Mirror left / right"), h("span", null, h("input", { type: "checkbox", checked: !!x.mirror, onchange: (e) => setX((m) => (m.mirror = e.target.checked)) }))));
     const mb = it.kind === "ship" ? { origin: it.data.MeshBoundsOrigin, extent: it.data.MeshBoundsExtent } : null;
     const info = h("div", { id: "modelInfo", class: "hint" }, modelInfoText(it));
@@ -633,7 +666,7 @@
         const r = viewer && viewer.autoOrient(mb, x);
         if (!r) return toast("Load the model first.", true);
         setX((m) => { m.rot = r.rot; m.scale = M.tidy(r.scale, 4); });
-        toast(`Rotated ${r.rot.join("° / ")}°, scale ${M.tidy(r.scale, 4)}.`);
+        toast(`Rotated ${r.rot.join("° / ")}°, file unit ${U.toM(r.scale)} m.`);
       } }, "Auto-orient to mesh bounds"));
       btns.append(h("button", { class: "mini", title: "Set MeshBoundsOrigin / Extent from the model as shown", onclick: () => {
         const b = viewer && viewer.modelBounds(); if (!b) return toast("Load the model first.", true);
@@ -654,8 +687,8 @@
     if (!modelInfo) return "Loading…";
     if (modelInfo.error) return "Can't load the model: " + modelInfo.error;
     const b = modelInfo.bounds; if (!b) return "";
-    const v = (o) => `${fmt(o.X)}, ${fmt(o.Y)}, ${fmt(o.Z)}`;
-    let s = `Model bounds: origin ${v(b.origin)} · extent ${v(b.extent)}`;
+    const e2 = [b.extent.X, b.extent.Y, b.extent.Z].map((x) => 2 * Math.abs(x));
+    let s = `Length × beam × height: ${U.sizeText(e2)} · centre ${U.text(b.origin.X)}, ${U.text(b.origin.Y)}, ${U.text(b.origin.Z)} m`;
     if (it.kind === "ship" && it.data.MeshBoundsExtent) {
       const e = it.data.MeshBoundsExtent, o = it.data.MeshBoundsOrigin || { X: 0, Y: 0, Z: 0 };
       const size = Math.max(Math.abs(e.X), Math.abs(e.Y), Math.abs(e.Z), 1);
@@ -678,7 +711,7 @@
     const it = cur();
     if (!it) return null;
     const d = it.data;
-    const st = { model: it.editor.model, sockets: [], selected: selSocket, turrets: [], showBoxes: showOutlines };
+    const st = { model: it.editor.model, sockets: [], selected: selSocket, turrets: [], showBoxes: showOutlines, dims: showDims, compare: it.kind === "ship" ? compare : "" };
     if (it.kind === "ship") {
       const eng = M.get(d, "Pawn.EngineSocketName");
       st.sockets = (d.Sockets || []).map((s) => Object.assign({}, s, { engine: String(s.Name).toLowerCase() === String(eng || "").toLowerCase() }));
@@ -715,6 +748,8 @@
       h("button", { title: "Frame the model (F)", onclick: () => viewer.frame() }, "Frame"),
       h("label", null, h("input", { type: "checkbox", checked: wire, onchange: (e) => { wire = e.target.checked; renderViewer(); } }), "Wireframe"),
       it.kind === "ship" ? h("label", null, h("input", { type: "checkbox", checked: showOutlines, onchange: (e) => { showOutlines = e.target.checked; renderViewer(); } }), "Bounds & collision") : null,
+      h("label", { title: "Length, beam and height beside the model, in metres" }, h("input", { type: "checkbox", id: "dimsBox", checked: showDims, onchange: (e) => { showDims = e.target.checked; renderViewer(); } }), "Dimensions"),
+      it.kind === "ship" ? h("label", { title: "A Star Citizen ship's length × beam × height as a box beside this one" }, "Compare ", h("select", { id: "cmpSel", onchange: (e) => { compare = e.target.value; renderViewer(); viewer.frame(); } }, h("option", { value: "" }, "Nothing"), U.SHIPS.map((x) => h("option", { value: x.name, selected: x.name === compare }, `${x.name} · ${x.length} m`)))) : null,
       h("span", { class: "legend", html: `<i style="background:#e5605f"></i>X fwd<i style="background:#2fae74"></i>Y right<i style="background:#5aa2ff"></i>Z up${it.kind === "ship" ? `<i style="background:#4fc3c9"></i>mesh bounds<i style="background:#e5605f;opacity:.6"></i>collision<i style="background:#e58a3a"></i>engine` : ""}` })].filter(Boolean));
   }
   function initViewer() {
@@ -726,7 +761,7 @@
         s.Location = tidyV(v.Location, 2); s.Rotation = { Pitch: M.tidy(v.Rotation.Pitch, 2), Yaw: M.tidy(v.Rotation.Yaw, 2), Roll: M.tidy(v.Rotation.Roll, 2) };
         // Live numbers in the table without a full re-render (that would fight the drag).
         const row = [...document.querySelectorAll(".tbl tr")].find((tr) => tr.querySelector("input")?.value === name);
-        if (row) { const ins = row.querySelectorAll("input[type=number]"); [s.Location.X, s.Location.Y, s.Location.Z, s.Rotation.Pitch, s.Rotation.Yaw, s.Rotation.Roll].forEach((x, i) => ins[i] && (ins[i].value = x)); }
+        if (row) { const ins = row.querySelectorAll("input[type=number]"); [U.toM(s.Location.X), U.toM(s.Location.Y), U.toM(s.Location.Z), s.Rotation.Pitch, s.Rotation.Yaw, s.Rotation.Roll].forEach((x, i) => ins[i] && (ins[i].value = x)); }
       },
       onSocketCommit: () => { commit(); render(); },
       onPlace: (loc) => { const it = cur(); if (it) addSocket(it, loc); },
@@ -742,6 +777,7 @@
           snap = M.save(P); // part of the import, not an undo step
           render(); return;
         }
+        const sz = $("#shipSize"); if (sz && it && it.kind === "ship") sz.textContent = U.sizeText(shipSize(it));
         const el = $("#modelInfo"); if (el && it) el.textContent = modelInfoText(it);
       },
     });
@@ -807,7 +843,7 @@
   // ---------------------------------------------------------------- help and keys
   function help() {
     ask("Ship Designer", `
-      <p><b>Ships, Weapons, Projectiles</b>: pick one in the list; edit it on the right. Every field is the game's own (Ship_Stats, WeaponStats…), in its units: cm, seconds, degrees. Ships face +X with +Z up.</p>
+      <p><b>Ships, Weapons, Projectiles</b>: pick one in the list; edit it on the right. Every field is the game's own (Ship_Stats, WeaponStats…), in metres, seconds and degrees (the files keep the game's cm; 1 m = 100). Ships face +X with +Z up.</p>
       <p><b>Sockets</b> (Hardpoints tab, or a weapon's Model tab): <i>Place on model</i> then click the hull, or <i>+ Socket</i>. Select one to move it with the gizmo or type values. <b>Hardpoints</b> point at a socket, take weapons by type and size, and name a default weapon whose turret model shows on the socket.</p>
       <p><b>Source models</b>: the viewer reads GLB, glTF, FBX and OBJ (not .mesh). <i>Auto-orient</i> matches the model to the recorded mesh bounds. Export copies the model for the Hyperborea editor to import.</p>
       <p><b>Warnings</b> check every edit: data errors block export; budget breaks only warn. Set each hull size's limits there.</p>
