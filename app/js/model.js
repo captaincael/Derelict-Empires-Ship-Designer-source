@@ -3,7 +3,7 @@
 (function (root) {
   const Schema = root.Schema || (typeof require !== "undefined" ? require("./schema.js") : null);
   const { ENUMS, HARDPOINT_ACCEPTS, TYPES } = Schema;
-  const FORMAT = "deships", VERSION = 1;
+  const FORMAT = "deships", VERSION = 2; // 2: MaxLinearSpeed (and the speed budgets) in m/s, not cm/s
   const KINDS = ["ship", "weapon", "projectile"];
   const LIST = { ship: "ships", weapon: "weapons", projectile: "projectiles" };
 
@@ -262,11 +262,20 @@
   function load(text) {
     const o = JSON.parse(text);
     if (o.format !== FORMAT) throw new Error("Not a Ship Designer project (.deships).");
+    const from = Number(o.version) || 1;
+    if (from > VERSION) throw new Error(`This project was saved by a newer Ship Designer (format ${from}).`);
     const P = Object.assign(newProject(), o);
+    P.version = VERSION;
     P.settings = Object.assign(newProject().settings, o.settings || {});
     for (const h of ENUMS.HullSize) P.budgets[h] = migrateBudget(P.budgets[h] || {});
     for (const k of KINDS) for (const it of items(P, k)) { it.kind = k; it.floats = it.floats || []; it.editor = Object.assign({ notes: "", model: null }, it.editor || {}); }
     for (const it of P.ships) migrateShipData(it.data);
+    // Version 1 kept max speed in cm/s (UE's units); the game's data is m/s now.
+    if (from < 2) {
+      const toMs = (v) => (typeof v === "number" ? v / 100 : v);
+      for (const it of P.ships) if (it.data && it.data.Ship_Stats && "MaxLinearSpeed" in it.data.Ship_Stats) it.data.Ship_Stats.MaxLinearSpeed = toMs(it.data.Ship_Stats.MaxLinearSpeed);
+      for (const h of ENUMS.HullSize) for (const k of ["minSpeed", "maxSpeed"]) if (k in P.budgets[h]) P.budgets[h][k] = toMs(P.budgets[h][k]);
+    }
     return P;
   }
   // JSON.stringify writes -0 as 0; the game's files have "Roll": -0.0, so keep it (JSON.parse reads -0.0 as -0).
@@ -395,7 +404,7 @@
     }
     const mass = Math.max(n(st.Ship_Mass), 1);
     const accel = n(st.Engine_Thrust_Power) / mass; // cm/s² at full throttle, before drag
-    const ramp = n(st.ThrottleRampUpTime), vmax = n(st.MaxLinearSpeed);
+    const ramp = n(st.ThrottleRampUpTime), vmax = n(st.MaxLinearSpeed) * 100; // m/s -> cm/s, like accel
     // Throttle ramps linearly to full over the ramp time: speed after the ramp is accel*ramp/2.
     let topSpeedTime = Infinity;
     if (accel > 0) topSpeedTime = accel * ramp / 2 >= vmax ? Math.sqrt(2 * vmax * Math.max(ramp, 1e-6) / accel) : ramp + (vmax - accel * ramp / 2) / accel;
@@ -419,8 +428,8 @@
     ...ENUMS.WeaponSize.map((z) => ({ key: "maxHardpoints_" + z, label: `Max ${z.replace("_Weapon", "").toLowerCase()} hardpoints`, get: (s) => (s.data.WeaponHardpoints || []).filter((m) => m.MaxWeaponSize === z).length, max: true })),
     { key: "maxOperationCost", label: "Max operation cost", get: (s) => n(s.data.Operation_Cost), max: true },
     { key: "maxUpkeep", label: "Max upkeep", get: (s) => n(get(s.data, "Ship_Stats.Material_Upkeep")), max: true },
-    { key: "minSpeed", label: "Min speed", get: (s) => n(get(s.data, "Ship_Stats.MaxLinearSpeed")), max: false },
-    { key: "maxSpeed", label: "Max speed", get: (s) => n(get(s.data, "Ship_Stats.MaxLinearSpeed")), max: true },
+    { key: "minSpeed", label: "Min speed (m/s)", get: (s) => n(get(s.data, "Ship_Stats.MaxLinearSpeed")), max: false },
+    { key: "maxSpeed", label: "Max speed (m/s)", get: (s) => n(get(s.data, "Ship_Stats.MaxLinearSpeed")), max: true },
   ];
   const fmt = (v) => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-US") : String(+(+v).toFixed(2)));
   const sizeRank = (z) => ENUMS.WeaponSize.indexOf(z);

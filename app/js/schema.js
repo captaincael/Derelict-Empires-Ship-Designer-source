@@ -67,7 +67,7 @@
     f(S + "BaseDragCoefficient", "Base drag", "float", "Mobility", 80, { min: 0 }),
     f(S + "DragPerMassUnit", "Drag per mass", "float", "Mobility", 0.15, { min: 0 }),
     f(S + "RotationThrustPercentOfEnginePower", "Rotation thrust %", "float", "Mobility", 10, { min: 0, max: 100 }),
-    f(S + "MaxLinearSpeed", "Max speed (cm/s)", "float", "Mobility", 3000, { min: 0 }),
+    f(S + "MaxLinearSpeed", "Max speed (m/s)", "float", "Mobility", 30, { min: 0 }),
     f(S + "MaxAngularSpeedDegrees", "Max turn (°/s)", "float", "Mobility", 90, { min: 0 }),
     f(S + "ThrottleRampUpTime", "Throttle ramp up (s)", "float", "Mobility", 2, { min: 0 }),
     f(S + "ThrottleRampDownTime", "Throttle ramp down (s)", "float", "Mobility", 1, { min: 0 }),

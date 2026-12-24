@@ -82,10 +82,10 @@ ok(!M.validate(Q).some((p) => p.item === ship && /Composite_Hardpoint/.test(p.ms
 M.set(ship.data, "Ship_Stats.Hull_HitPointsCurrent", 999, "ship");
 ok(M.validate(Q).some((p) => p.item === ship && /Hull HP current is 999, above its max of 200/.test(p.msg)), "current above max");
 // Budgets
-Q.budgets.Small_Ship = { maxHullHP: 150, maxHardpoints: 0, minSpeed: 5000 };
+Q.budgets.Small_Ship = { maxHullHP: 150, maxHardpoints: 0, minSpeed: 50 };
 const b = M.validate(Q).filter((p) => p.item === ship && /budget/.test(p.msg)).map((p) => p.msg);
 ok(b.some((m) => /Max hull HP for Small_Ship: 200 is over the budget of 150 by 50 \(33%\)/.test(m)), "hull budget: " + b.join(" | "));
-ok(b.some((m) => /Max hardpoints/.test(m)) && b.some((m) => /Min speed for Small_Ship: 3,000 is under the budget of 5,000/.test(m)), "hardpoint and speed budgets");
+ok(b.some((m) => /Max hardpoints/.test(m)) && b.some((m) => /Min speed \(m\/s\) for Small_Ship: 30 is under the budget of 50/.test(m)), "hardpoint and speed budgets");
 
 // 4. Derived: DPS from shots a minute; beam damage per tick.
 const hs = P.weapons.find((x) => x.name === "HitscanTest");
@@ -118,6 +118,18 @@ for (const s of old.ships) { const d = s.data; const e = Object.entries(d); for 
 const re = M.load(JSON.stringify(old));
 ok(re.ships.every((s, i) => JSON.stringify(s.data) === JSON.stringify(P.ships[i].data)), "old mounts load as hardpoints");
 ok(Object.keys(re.budgets.Small_Ship).join(",") === "maxHardpoints,maxHardpoints_Small_Weapon,minSpeed", "old mount budgets load as hardpoint budgets");
+// A version 1 project kept max speed in cm/s: it opens in m/s, budgets too, and saves as version 2.
+{
+  const v1 = JSON.parse(M.save(P)); v1.version = 1;
+  for (const s of v1.ships) s.data.Ship_Stats.MaxLinearSpeed = 3000;
+  v1.budgets.Small_Ship = { minSpeed: 2500, maxSpeed: 6000, maxHullHP: 100 };
+  const up = M.load(JSON.stringify(v1));
+  ok(up.version === 2 && up.ships.every((s) => s.data.Ship_Stats.MaxLinearSpeed === 30), "v1 max speed cm/s -> m/s");
+  ok(up.budgets.Small_Ship.minSpeed === 25 && up.budgets.Small_Ship.maxSpeed === 60 && up.budgets.Small_Ship.maxHullHP === 100, "v1 speed budgets -> m/s");
+  ok(M.load(M.save(up)).ships.every((s) => s.data.Ship_Stats.MaxLinearSpeed === 30), "migrated once only");
+  let threw = false; try { M.load(JSON.stringify(Object.assign(v1, { version: 3 }))); } catch (e) { threw = true; }
+  ok(threw, "newer format refused");
+}
 // Merging a change another tool made on disk into the open project (merge3).
 {
   const base = M.newProject();
