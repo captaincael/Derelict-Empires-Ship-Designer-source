@@ -10,7 +10,8 @@
     "start": "electron .",
     "vendor": "node scripts/vendor-three.js",
     "test": "node test/model.js && node test/export.js",
-    "build-win": "node scripts/vendor-three.js && electron-packager . \"Derelict Empires Ship Designer\" --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite --ignore=^/dist --ignore=^/test --ignore=^/node_modules --ignore=^/scripts"
+    "build-win": "node scripts/vendor-three.js && electron-packager . \"Derelict Empires Ship Designer\" --platform=win32 --arch=x64 --icon=icon.ico --out=dist --overwrite --ignore=^/dist --ignore=^/test --ignore=^/node_modules --ignore=^/scripts --ignore=^/.idea",
+    "release": "npm run build-win && node scripts/release.js"
   },
   "devDependencies": {
     "@electron/packager": "^18.3.6",

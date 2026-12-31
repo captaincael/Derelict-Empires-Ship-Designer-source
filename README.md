@@ -15,6 +15,9 @@ the Research Designer and the Cartographer. The 3D viewer is three.js (vendored 
 ## Build the Windows app
 
     npm run build-win
+    npm run release                                 (that, zipped)
+    npm run release -- --publish --notes notes.md   (and published on GitHub, where the Tool Manager installs it from:
+                                                     bump the version in package.json, commit and push first)
 
 The portable app goes to `dist/Derelict Empires Ship Designer-win32-x64/`. The installed copy lives in
 `Tools/Derelict-Empires-Ship-Designer-0.1-win64/`, which `Derelict_Empires/HyBrazil/ship-designer.hybrazil.json`

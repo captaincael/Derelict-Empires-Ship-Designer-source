@@ -103,7 +103,8 @@ ipcMain.handle("pickModel", async () => {
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 ipcMain.handle("readModel", guard((p) => hb.readModel(p)));
-ipcMain.handle("hbGuess", () => hb.guessProject(__dirname));
+// Installed by the Tool Manager the designer isn't near the game, but it's started in the Derelict Empires folder.
+ipcMain.handle("hbGuess", () => hb.guessProject(__dirname) || hb.guessProject(process.cwd()));
 ipcMain.handle("hbPick", async () => {
   const r = await dialog.showOpenDialog(win, { title: "Hyperborea project folder (with the .hbproject file)", properties: ["openDirectory"] });
   refocus();

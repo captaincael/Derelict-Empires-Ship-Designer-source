@@ -72,4 +72,4 @@ fs.mkdirSync(out, { recursive: true });
   await app.close();
   fs.rmSync(profile, { recursive: true, force: true });
   console.log("screenshots:", out);
-})().catch((e) => { console.error(e); process.exit(1); });
+})().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
