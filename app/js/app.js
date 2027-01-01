@@ -530,11 +530,19 @@
       drow("Firepower", `${fmt(d.dps)} DPS`, "Sum over the hardpoints' default weapons"),
       types ? h("div", { class: "note" }, types) : null,
       drow("Effective HP", `${fmt(d.ehp)}  (armor threshold ${fmt(d.armorThreshold)})`, "Hull + armor"),
-      drow("Thrust / mass", `${fmt(d.thrustToMass / U.CM)} m/s²`),
-      drow("Time to top speed", "≈ " + fmtT(d.topSpeedTime), "Throttle ramps up linearly; drag ignored"),
       drow("Capacitor", `−${fmt(d.capDrain)} / +${fmt(d.capRegen)} per s`, "Weapons' drain while all fire, against regen"),
       drow("Sustained fire", d.sustain === Infinity ? "indefinite" : fmtT(d.sustain), "Seconds until the capacitor is empty with every weapon firing"),
-      drow("Running cost", `${fmt(d.operationCost)} cr/month · upkeep ${fmt(d.upkeep)}`));
+      drow("Running cost", `${fmt(d.operationCost)} cr/month · upkeep ${fmt(d.upkeep)}`),
+      h("h4", { class: "sub" }, "Speed: engine thrust against mass"),
+      drow("Top speed", d.topSpeed === Infinity ? "no limit" : `${fmt(d.topSpeed / U.CM)} m/s`, "What the ship reaches in the game: thrust / drag, never above Max speed"),
+      drow("Thrust alone would give", d.thrustSpeed === Infinity ? "no limit (no drag)" : `${fmt(d.thrustSpeed / U.CM)} m/s`, "Engine thrust / drag"),
+      drow("Drag", fmt(d.drag), "Base drag + mass × drag per mass"),
+      drow("Acceleration", `${fmt(d.thrustToMass / U.CM)} m/s²`, "Engine thrust / mass, at full throttle from rest"),
+      drow("Time to 95% of top speed", d.topSpeed > 0 ? "≈ " + fmtT(d.topSpeedTime) : "—", "From rest, with the throttle's ramp up and drag"),
+      drow("Turn rate", `${fmt(d.turnRate)} °/s`, "Rotation thrust / drag, never above Max turn"),
+      d.thrustForMax === null ? null : drow("Thrust needed for Max speed", fmt(d.thrustForMax), "Max speed × drag: with less engine thrust the ship never gets to Max speed"),
+      h("div", { class: "note" }, d.topSpeed <= 0 ? "No engine thrust: the ship can't move." : d.speedCapped ? "Limited by Max speed: the engines could go faster." : d.thrustForMax === null ? "Max speed is 0, so the game sets no cap." : "Limited by thrust against mass: it never gets to Max speed."),
+      d.crewFactor < 1 ? h("div", { class: "note" }, `The crew is below the skeleton crew: the engines give ${fmt(d.crewFactor * 100)}% of their thrust.`) : null);
   }
   function weaponDerivedBox(it) {
     const d = M.weaponDerived(P, it);

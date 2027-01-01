@@ -124,6 +124,7 @@
     f("MeshBoundsOrigin", "Mesh bounds origin (m)", "vec3", "Model", { X: 0, Y: 0, Z: 0 }, { unit: "m" }),
     f("MeshBoundsExtent", "Mesh bounds extent (m)", "vec3", "Model", { X: 50, Y: 50, Z: 50 }, { unit: "m" }),
     f("Operation_Cost", "Operation cost (credits/month)", "int", "Logistics", 0, { min: 0 }),
+    f("Troop_Capacity", "Troop capacity (companies)", "int", "Logistics", 0, { min: 0, optional: true, help: "Companies it can carry; 0 carries none" }),
     f(RE + "Difficulty", "Reverse-eng. difficulty", "int", "Advanced", 4, { min: 0, optional: true }),
     f(RE + "Pips", "Reverse-eng. pips", "int", "Advanced", 3, { min: 1, optional: true }),
     f(RE + "MonthsPerPip", "Reverse-eng. months per pip", "int", "Advanced", 4, { min: 1, optional: true }),

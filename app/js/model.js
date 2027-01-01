@@ -409,6 +409,34 @@
     const ammoSeconds = ammoPerSec > 0 ? n(ws.Max_Ammo_Charges) / ammoPerSec : Infinity;
     return { dps, damageType: shotDamageType(ws), shotDamage: shotDamage(ws), shotsPerSec, capPerSec, ammoSeconds, beam };
   }
+  // Speed from thrust against mass, as the game flies it (Ship.cpp simulateLinearMotion): drag = base + mass x drag
+  // per mass, so the speed settles at thrust / drag, and Max speed only caps it (0 = no cap). Too small a crew (below
+  // the skeleton crew) weakens the engines. Speeds in cm/s, like thrust / mass; turning in degrees/s.
+  function shipSpeed(st) {
+    const mass = Math.max(n(st.Ship_Mass), 1), skeleton = Math.max(n(st.Skeleton_Crew), 0);
+    const crew = skeleton > 0 ? Math.min(Math.max(n(st.Current_Crew), 0) / skeleton, 1) : 1;
+    const thrust = Math.max(n(st.Engine_Thrust_Power), 0) * crew;
+    const drag = n(st.BaseDragCoefficient) + mass * n(st.DragPerMassUnit), accel = thrust / mass;
+    const cap = n(st.MaxLinearSpeed) > 0 ? n(st.MaxLinearSpeed) * 100 : Infinity; // m/s -> cm/s
+    const thrustSpeed = thrust <= 0 ? 0 : drag > 0 ? thrust / drag : Infinity;
+    const topSpeed = Math.min(thrustSpeed, cap);
+    // Time to 95% of it from rest: the throttle ramps up linearly over the ramp time, then stays full.
+    const ramp = Math.max(n(st.ThrottleRampUpTime), 0.01), tau = drag > 0 ? mass / drag : Infinity, goal = topSpeed * 0.95;
+    const inRamp = (t) => (drag > 0 ? thrustSpeed / ramp * (t + tau * Math.expm1(-t / tau)) : accel * t * t / (2 * ramp));
+    const vRamp = inRamp(ramp);
+    let topSpeedTime = Infinity;
+    if (topSpeed > 0 && Number.isFinite(topSpeed)) {
+      if (vRamp >= goal) {
+        let lo = 0, hi = ramp;
+        for (let i = 0; i < 50; i++) { const t = (lo + hi) / 2; if (inRamp(t) < goal) lo = t; else hi = t; }
+        topSpeedTime = hi;
+      } else topSpeedTime = ramp + (drag > 0 ? tau * Math.log((thrustSpeed - vRamp) / (thrustSpeed - goal)) : (goal - vRamp) / accel);
+    }
+    const turnThrust = thrust * Math.max(n(st.RotationThrustPercentOfEnginePower), 0) / 100;
+    const turnRate = Math.min(turnThrust <= 0 ? 0 : drag > 0 ? turnThrust / drag : Infinity, Math.max(n(st.MaxAngularSpeedDegrees), 0));
+    return { thrustToMass: accel, drag, thrustSpeed, topSpeed, speedCapped: thrustSpeed > cap, topSpeedTime, turnRate, crewFactor: crew,
+      thrustForMax: Number.isFinite(cap) && crew > 0 ? cap * drag / crew : null };
+  }
   function shipDerived(P, s) {
     const st = s.data.Ship_Stats || {};
     const byType = {}; let dps = 0, cap = 0;
@@ -420,17 +448,11 @@
       dps += d.dps; cap += d.capPerSec;
       byType[d.damageType] = (byType[d.damageType] || 0) + d.dps;
     }
-    const mass = Math.max(n(st.Ship_Mass), 1);
-    const accel = n(st.Engine_Thrust_Power) / mass; // cm/s² at full throttle, before drag
-    const ramp = n(st.ThrottleRampUpTime), vmax = n(st.MaxLinearSpeed) * 100; // m/s -> cm/s, like accel
-    // Throttle ramps linearly to full over the ramp time: speed after the ramp is accel*ramp/2.
-    let topSpeedTime = Infinity;
-    if (accel > 0) topSpeedTime = accel * ramp / 2 >= vmax ? Math.sqrt(2 * vmax * Math.max(ramp, 1e-6) / accel) : ramp + (vmax - accel * ramp / 2) / accel;
     const regen = n(st.Capacitor_RegenPerSecond), net = cap - regen;
     return {
       dps, dpsByType: byType, hardpoints: hardpoints.length,
       ehp: n(st.Hull_HitPointsMax) + n(st.Armor_HitPointsMax), armorThreshold: n(st.Armor_Threshold),
-      thrustToMass: accel, topSpeedTime,
+      ...shipSpeed(st),
       capDrain: cap, capRegen: regen, sustain: net > 0 ? n(st.Capacitor_EnergyMax) / net : Infinity,
       operationCost: n(s.data.Operation_Cost), upkeep: n(st.Material_Upkeep),
     };

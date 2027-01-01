@@ -80,6 +80,7 @@ code{background:#262626;border-radius:3px;padding:0 4px;font-size:12px}
 .chips input{width:110px}
 .derived{background:#191c20;border:1px solid #2b3440;border-radius:6px;padding:8px 10px;margin-top:12px}
 .derived h4{margin:0 0 6px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#7fa6d6}
+.derived h4.sub{margin-top:12px}
 .derived .r{display:flex;justify-content:space-between;padding:2px 0;gap:10px}
 .derived .r span:first-child{color:#a9b4c2}
 .derived .r b{font-weight:600}

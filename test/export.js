@@ -13,6 +13,9 @@ for (const rel of ["Content/assets/data/Ships", "Content/assets/Meshes/Ship_Mesh
 console.log("project copy:", tmp);
 const real = hb.scan(src); // the real project's source models (the copy has none nearby)
 
+// The live ammo is the user's and changes: start the copy from the value this test edits.
+const lmlAbs = path.join(tmp, "Content/assets/data/Ships/Weapons/LargeMissileLauncher.hbdata");
+fs.writeFileSync(lmlAbs, fs.readFileSync(lmlAbs, "utf8").replace(/"Current_Ammo_Charges": [\d.]+/, '"Current_Ammo_Charges": 8106.663086'));
 const s = hb.scan(tmp, { models: false });
 ok(!s.error, s.error);
 const P = M.fromGame({ project: tmp, files: s.files, models: real.models });
@@ -61,7 +64,7 @@ ok(r.skipped.some((x) => x.file === notWeapon.file && /ShipAIClass/.test(x.why))
 M.remove(P, stray); M.remove(P, notWeapon);
 
 // 5. A new ship with a source model: new .hbdata, model copied to Ship_Meshes/<Name>/, flagged for editor import.
-const shipTest = P.ships[0];
+const shipTest = P.ships.find((x) => x.name === "ShipTest");
 const ns = M.duplicate(P, shipTest, s.all);
 ok(ns.name === "ShipTest_Copy" && ns.file === "data/Ships/ShipTest_Copy.hbdata" && !ns.exported, "duplicate");
 const model = shipTest.editor.model;
@@ -78,7 +81,7 @@ if (model) {
   ok(!r.copied.length, "unchanged model not copied again");
 } else console.log("  (no source model found for ShipTest: model copy not tested)");
 const reread = M.parseHbdata(read(ns.file));
-ok(reread.type === "DE::ShipClass" && reread.data.WeaponHardpoints.length === 3, "new ship reads back");
+ok(reread.type === "DE::ShipClass" && reread.data.WeaponHardpoints.length === shipTest.data.WeaponHardpoints.length, "new ship reads back");
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`export.js: ${n} checks passed`);

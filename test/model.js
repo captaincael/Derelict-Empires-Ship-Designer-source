@@ -45,7 +45,16 @@ ok(w.file.endsWith("/Lance.hbdata") && s.data.WeaponHardpoints[0].DefaultWeaponC
 w.exported = true; M.rename(P3, w, "Lance2", []);
 ok(w.file.endsWith("/Lance.hbdata") && w.name === "Lance2", "exported keeps its file");
 
-// 3. Validation on today's data: the swapped ShipTest hardpoints and LargeMissileLauncher's ammo.
+// 3. Validation: the swapped ShipTest hardpoints and LargeMissileLauncher's ammo.
+// (Set here: the live files are the user's and change.)
+{
+  const st = P.ships.find((x) => x.name === "ShipTest").data, rot = { Pitch: 0, Yaw: 0, Roll: 0 };
+  st.Sockets = ["EngineSocket", "LMountBallistic01", "LMountMissile01", "LMountBeam01"].map((Name) => ({ Name, Location: { X: 0, Y: 0, Z: 0 }, Rotation: rot }));
+  st.WeaponHardpoints = [["LMountBallistic01", "Missile", "LargeMissileLauncher"], ["LMountMissile01", "Ballistic", "LargeProjectileTest"], ["LMountBeam01", "Energy", "BeamTest"]]
+    .map(([SocketName, t, w]) => ({ HardpointName: "", SocketName, HardpointType: t + "_Hardpoint", MaxWeaponSize: "Large_Weapon", DefaultWeaponClass: `data/Ships/Weapons/${w}.hbdata` }));
+  Object.assign(st.Ship_Stats, { Hull_HitPointsMax: 24000, Hull_HitPointsCurrent: 24000, Armor_HitPointsMax: 12000, Armor_HitPointsCurrent: 12000 });
+  M.set(P.weapons.find((x) => x.name === "LargeMissileLauncher").data, "WeaponStats.Current_Ammo_Charges", 8106.663086, "weapon");
+}
 const probs = M.validate(P, { meshes: scan.meshes, files: scan.all, ai: scan.ai });
 const has = (name, re, level = "error") => probs.some((p) => p.item.name === name && p.level === level && re.test(p.msg));
 for (const p of probs.filter((p) => p.level !== "info")) console.log(`  ${p.level.padEnd(5)} ${p.item.name}: ${p.msg}`);
@@ -95,6 +104,37 @@ ok(M.weaponDerived(P, beam).dps === 12 * 60 && M.weaponDerived(P, beam).capPerSe
 const sd = M.shipDerived(P, P.ships.find((x) => x.name === "ShipTest"));
 ok(sd.hardpoints === 3 && sd.ehp === 36000 && sd.dps > 0, "ship derived");
 console.log(`  ShipTest: ${M.fmt(sd.dps)} DPS ${JSON.stringify(sd.dpsByType)}, EHP ${sd.ehp}, ${M.fmt(sd.thrustToMass)} cm/s², top speed in ${M.fmt(sd.topSpeedTime)} s, capacitor -${M.fmt(sd.capDrain)}/+${sd.capRegen} per s`);
+
+// Speed, against the game's own step (Ship.cpp simulateLinearMotion and updateThrottleResponse, 60 a second).
+{
+  const fly = (st) => {
+    const drag = st.BaseDragCoefficient + st.Ship_Mass * st.DragPerMassUnit, cap = st.MaxLinearSpeed > 0 ? st.MaxLinearSpeed * 100 : Infinity, v = [0];
+    let u = 0;
+    for (let i = 1; i < 60 * 400; i++) { u = Math.min(1, u + 1 / 60 / Math.max(st.ThrottleRampUpTime, 0.01)); v.push(Math.min(cap, v[i - 1] + (st.Engine_Thrust_Power * u - v[i - 1] * drag) / st.Ship_Mass / 60)); }
+    const top = v[v.length - 1];
+    return { top, time: v.findIndex((x) => x >= top * 0.95) / 60 };
+  };
+  const base = { Ship_Mass: 1000, Engine_Thrust_Power: 350000, BaseDragCoefficient: 80, DragPerMassUnit: 0.15, MaxLinearSpeed: 30, ThrottleRampUpTime: 2, RotationThrustPercentOfEnginePower: 10, MaxAngularSpeedDegrees: 90, Skeleton_Crew: 60, Current_Crew: 100 };
+  const at = (o) => M.shipDerived(P, { data: { Ship_Stats: Object.assign({}, base, o) } });
+  for (const o of [{}, { Engine_Thrust_Power: 2e6 }, { Ship_Mass: 8000, Engine_Thrust_Power: 1350000 }, { Ship_Mass: 1000000 }, { MaxLinearSpeed: 0 }, { ThrottleRampUpTime: 0 }, { ThrottleRampUpTime: 30 }, { MaxLinearSpeed: 2 }]) {
+    const d = at(o), f = fly(Object.assign({}, base, o));
+    ok(Math.abs(d.topSpeed - f.top) < f.top * 0.001 && Math.abs(d.topSpeedTime - f.time) < 0.06, `speed ${JSON.stringify(o)}: ${d.topSpeed} in ${d.topSpeedTime} s, flown ${f.top} in ${f.time} s`);
+  }
+  ok(Math.abs(at({}).topSpeed - 350000 / 230) < 1e-6 && !at({}).speedCapped && at({}).thrustForMax === 690000, "ShipTest's numbers: 15.2 m/s, limited by thrust");
+  ok(at({ Engine_Thrust_Power: 690001 }).speedCapped && at({ Engine_Thrust_Power: 2e6 }).topSpeed === 3000, "enough thrust: Max speed caps it");
+  ok(at({ Current_Crew: 30 }).topSpeed === at({}).topSpeed / 2, "half the skeleton crew, half the thrust");
+  const none = at({ Engine_Thrust_Power: 0 }), slick = at({ BaseDragCoefficient: 0, DragPerMassUnit: 0 });
+  ok(none.topSpeed === 0 && none.topSpeedTime === Infinity && none.turnRate === 0, "no thrust");
+  ok(slick.topSpeed === 3000 && Math.abs(slick.topSpeedTime - (2 + (2850 - 350) / 350)) < 1e-9, "no drag");
+  ok(at({}).turnRate === 90 && Math.abs(at({ Ship_Mass: 20000 }).turnRate - 35000 / 3080) < 1e-9, "turn rate");
+}
+// Troop capacity: absent (the game's 0) until set, then written as a whole number after the running cost.
+{
+  const t = M.newItem(M.newProject(), "ship", "Trooper", []);
+  ok(!("Troop_Capacity" in t.data), "no troop capacity until set");
+  M.set(t.data, "ReverseEngineering.Pips", 5, "ship"); M.set(t.data, "Troop_Capacity", 12, "ship");
+  ok(/"Operation_Cost": 0,\n  "Troop_Capacity": 12,\n/.test(M.formatHbdata("ship", t.data)), "troop capacity exported");
+}
 
 // 5. Axes: game (X fwd, Y right, Z up) <-> three (X, Z, Y); rotators survive the trip both ways.
 const A = M.Axes;

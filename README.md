@@ -33,7 +33,10 @@ points the Hyperborea editor at (it opens `.deships` files).
 - **Ships**: the list filters by hull size and tag; *+ New*, *Duplicate* (Ctrl+D), *Delete*. Tabs:
   - *Stats*: the `Ship_Stats` groups (Identity, Durability, Power, Crew, Mobility, Sensors, Logistics), the AI
     class and tags, with range checks on each field, and derived numbers below (DPS by damage type, effective HP,
-    thrust / mass, time to top speed, capacitor drain against regen and seconds of sustained fire, running cost).
+    capacitor drain against regen and seconds of sustained fire, running cost). *Speed: engine thrust against mass*
+    works out the ship's real top speed the way the game flies it: drag = base drag + mass × drag per mass, top
+    speed = thrust / drag, capped by Max speed. It also gives acceleration, time to 95% of top speed, turn rate and
+    the thrust needed to get to Max speed. Logistics has the troop capacity, in companies.
     Runtime fields (current HP, crew, fuel, capacitor) are hidden and follow their max; *Show runtime fields*
     shows them.
   - *Hardpoints*: sockets (name, location, rotation) and weapon hardpoints (socket, hardpoint type, max weapon size, default
